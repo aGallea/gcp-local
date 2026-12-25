@@ -31,7 +31,9 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     lo_s, hi_s = rng.split("-", 1)
     lo = int(lo_s) if lo_s else 0
     hi = int(hi_s) if hi_s else size - 1
-    if lo < 0 or hi >= size or lo > hi:
+    # A range may end past the object: serve what exists, as GCS does.
+    hi = min(hi, size - 1)
+    if lo < 0 or lo > hi:
         return None
     return lo, hi
 

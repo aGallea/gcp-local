@@ -70,6 +70,18 @@ async def test_get_object_bytes_ranged(client):
     assert r.headers["content-range"] == "bytes 1-3/5"
 
 
+async def test_get_object_range_ending_past_the_object_is_clamped(client):
+    c, _ = client
+    r = await c.get(
+        "/storage/v1/b/b/o/hello.txt",
+        params={"alt": "media"},
+        headers={"Range": "bytes=1-100"},
+    )
+    assert r.status_code == 206
+    assert r.content == b"ello"
+    assert r.headers["content-range"] == "bytes 1-4/5"
+
+
 async def test_get_object_range_unsatisfiable(client):
     c, _ = client
     r = await c.get(
