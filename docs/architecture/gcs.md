@@ -212,7 +212,7 @@ Key HTTP status mappings:
 | `PreconditionFailed` | 412 | `conditionNotMet` |
 | `SessionNotFound` | 404 | `notFound` |
 | Malformed request / bad params | 400 | `invalid` |
-| Range not satisfiable | 416 | `invalid` |
+| Range not satisfiable (starts past the end of the object) | 416 | `invalid` |
 
 Quota errors are not enforced; there are no rate limits or size caps in the emulator.
 
