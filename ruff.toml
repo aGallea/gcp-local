@@ -5,3 +5,6 @@ extend-exclude = ["src/gcp_local/generated"]
 [lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["E501"]  # line length handled by formatter
+
+[format]
+exclude = ["*.md"]  # the Python in docs/ is aligned by hand
