@@ -4,6 +4,23 @@ All notable changes to `gcp-local` are documented here. The format follows [Keep
 
 Releases are managed by [release-please](https://github.com/googleapis/release-please) — it scans Conventional Commits on `master` and opens a Release PR that bumps `pyproject.toml`, promotes `[Unreleased]` to a versioned section, and tags `vX.Y.Z` on merge. You don't need to edit this file by hand for normal commits; release-please derives entries from commit subjects.
 
+## [0.7.0](https://github.com/aGallea/gcp-local/compare/v0.6.1...v0.7.0) (2026-12-26)
+
+
+### Added
+
+* **bigquery:** support query parameters ([911eca0](https://github.com/aGallea/gcp-local/commit/911eca0cffb95f2783a491158a2b1336b24b7b9e))
+* **bigquery:** support query parameters ([261bec1](https://github.com/aGallea/gcp-local/commit/261bec1078471e7aad268df56dff3594d3b3f0b8))
+
+
+### Fixed
+
+* **bigquery:** reject mixed parameter styles and default time zone to UTC ([9d7dd00](https://github.com/aGallea/gcp-local/commit/9d7dd0043749a961a2b1359e444e37493ed5d2e7))
+* **bigquery:** return arrays, structs and exact numbers with their types ([cb983de](https://github.com/aGallea/gcp-local/commit/cb983de9ae5c4131f9910370a63e75d9a3216a4d))
+* **bigquery:** return arrays, structs and exact numbers with their types ([efc024f](https://github.com/aGallea/gcp-local/commit/efc024f007ea3a88abff37f8efada4ea1484f230))
+* **gcs:** accept resumable uploads of empty objects ([a9f1a19](https://github.com/aGallea/gcp-local/commit/a9f1a193b25b44f1ccfa0477370d4de1c1b0f770))
+* **gcs:** accept resumable uploads of empty objects ([0747484](https://github.com/aGallea/gcp-local/commit/07474844ccd03787edb20d7b1ca44378ab8898f4))
+
 ## [0.6.1](https://github.com/aGallea/gcp-local/compare/v0.6.0...v0.6.1) (2026-12-25)
 
 
