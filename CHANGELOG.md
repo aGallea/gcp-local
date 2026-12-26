@@ -4,6 +4,14 @@ All notable changes to `gcp-local` are documented here. The format follows [Keep
 
 Releases are managed by [release-please](https://github.com/googleapis/release-please) — it scans Conventional Commits on `master` and opens a Release PR that bumps `pyproject.toml`, promotes `[Unreleased]` to a versioned section, and tags `vX.Y.Z` on merge. You don't need to edit this file by hand for normal commits; release-please derives entries from commit subjects.
 
+## [0.7.1](https://github.com/aGallea/gcp-local/compare/v0.7.0...v0.7.1) (2026-12-26)
+
+
+### Fixed
+
+* **test:** pick integration ports outside the ephemeral range ([821a5cd](https://github.com/aGallea/gcp-local/commit/821a5cd5c0a274831e933f5b918516cd91387629))
+* **test:** pick integration ports outside the ephemeral range ([a54b739](https://github.com/aGallea/gcp-local/commit/a54b7399896a9833d9f2358f930c771c76e3daba))
+
 ## [0.7.0](https://github.com/aGallea/gcp-local/compare/v0.6.1...v0.7.0) (2026-12-26)
 
 
