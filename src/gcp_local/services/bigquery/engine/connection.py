@@ -74,12 +74,14 @@ class BigQueryConnection:
             self._conn = None
         self._executor.shutdown(wait=True)
 
-    async def execute(self, sql: str, params: list[Any] | None = None) -> list[tuple[Any, ...]]:
+    async def execute(
+        self, sql: str, params: list[Any] | dict[str, Any] | None = None
+    ) -> list[tuple[Any, ...]]:
         assert self._conn is not None, "startup() not called"
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._executor, self._sync_execute, sql, params or [])
 
-    def _sync_execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
+    def _sync_execute(self, sql: str, params: list[Any] | dict[str, Any]) -> list[tuple[Any, ...]]:
         assert self._conn is not None
         return self._conn.execute(sql, params).fetchall()
 

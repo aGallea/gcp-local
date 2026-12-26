@@ -61,6 +61,7 @@ class JobRecord:
     errors: list[dict[str, Any]] = dc_field(default_factory=list)
     load_config: dict[str, Any] | None = None
     load_stats: dict[str, Any] | None = None
+    query_parameters: list[dict[str, Any]] = dc_field(default_factory=list)
 
 
 def _field_to_dict(f: FieldSchema) -> dict[str, Any]:

@@ -42,6 +42,8 @@ def job_to_api(rec: JobRecord) -> dict[str, Any]:
         body["statistics"]["load"] = rec.load_stats or {}
     else:
         body["configuration"]["query"] = {"query": rec.sql}
+        if rec.query_parameters:
+            body["configuration"]["query"]["queryParameters"] = rec.query_parameters
         body["statistics"]["query"] = {
             "totalBytesProcessed": str(rec.total_bytes_processed),
             "statementType": rec.statement_type,
@@ -140,7 +142,12 @@ def build_router(runner: JobRunner, load_runner: LoadRunner | None = None) -> AP
                 )
             qcfg = configuration.get("query") or {}
             sql = qcfg.get("query") or ""
-            rec = await runner.run_query(project=project, job_id=job_id, sql=sql)
+            rec = await runner.run_query(
+                project=project,
+                job_id=job_id,
+                sql=sql,
+                query_parameters=qcfg.get("queryParameters"),
+            )
             return job_to_api(rec)
         except InvalidName as e:
             return bigquery_error_response(e).to_response()
@@ -188,7 +195,12 @@ def build_router(runner: JobRunner, load_runner: LoadRunner | None = None) -> AP
             page_size = int(raw_max) if raw_max is not None else _DEFAULT_PAGE_SIZE
             job_id = body.get("requestId") or f"job_{uuid.uuid4().hex}"
             validate_job_id(job_id)
-            rec = await runner.run_query(project=project, job_id=job_id, sql=sql)
+            rec = await runner.run_query(
+                project=project,
+                job_id=job_id,
+                sql=sql,
+                query_parameters=body.get("queryParameters"),
+            )
             payload: dict[str, Any] = {
                 "kind": "bigquery#queryResponse",
                 "jobReference": {"projectId": project, "jobId": rec.job_id},
