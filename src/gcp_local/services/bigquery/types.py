@@ -35,6 +35,12 @@ class UnsupportedType(ValueError):
     """Raised when a BQ type isn't implemented in v1 (e.g. GEOGRAPHY)."""
 
 
+def scalar_ddl(bq_type: str) -> str:
+    if bq_type not in _SCALAR_DDL:
+        raise UnsupportedType(f"BQ type {bq_type!r} is not supported in gcp-local v1")
+    return _SCALAR_DDL[bq_type]
+
+
 def parse_table_schema(raw_fields: list[dict[str, Any]]) -> list[FieldSchema]:
     return [_parse_field(f) for f in raw_fields]
 

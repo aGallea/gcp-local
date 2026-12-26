@@ -1,7 +1,7 @@
 """sqlglot-driven BigQuery → DuckDB translation pipeline (spec §6.2, §9)."""
 
 import re
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import sqlglot
 from sqlglot import exp
@@ -9,6 +9,10 @@ from sqlglot import exp
 from gcp_local.services.bigquery.engine.info_schema import (
     UnsupportedInfoSchemaView,
     rewrite_info_schema_reference,
+)
+from gcp_local.services.bigquery.engine.parameters import (
+    bind_parameters,
+    name_positional_parameters,
 )
 
 
@@ -24,16 +28,25 @@ _LEGACY_MARKERS = re.compile(r"^\s*#legacySQL\b", re.IGNORECASE)
 
 
 def translate(sql: str, catalog: CatalogLookup) -> str:
+    return translate_with_parameters(sql, catalog, [])[0]
+
+
+def translate_with_parameters(
+    sql: str, catalog: CatalogLookup, parameters: list[dict[str, Any]]
+) -> tuple[str, dict[str, Any]]:
+    """Return the DuckDB SQL and the values to bind to its named parameters."""
     if _LEGACY_MARKERS.match(sql):
         raise UnsupportedSql("legacy SQL is not supported (use standard SQL)")
     _reject_unsupported_functions(sql)
+    sql, parameters = name_positional_parameters(sql, parameters)
     tree = cast(exp.Expression, sqlglot.parse_one(sql, read="bigquery"))
+    tree, values = bind_parameters(tree, parameters)
     tree = _rewrite_info_schema(tree)
     tree = _expand_wildcards(tree, catalog)
     tree = _rewrite_three_part_names(tree)
     tree = _rewrite_safe_prefix(tree)
     tree = _strip_partitioning(tree)
-    return tree.sql(dialect="duckdb")
+    return tree.sql(dialect="duckdb"), values
 
 
 _BANNED = re.compile(

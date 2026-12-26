@@ -12,6 +12,7 @@ Default port: **9050**.
 - Table lifecycle: `create`, `get`, `list`, `update`, `patch`, `delete` — including schemas with `RECORD`/`STRUCT`, `REPEATED`/`ARRAY`, `NULLABLE`, and `REQUIRED` modes
 - Query jobs (`jobs.insert` with `QueryJobConfiguration`) and the synchronous `jobs.query` endpoint
 - `jobs.get`, `jobs.list`, `jobs.cancel`, `jobs.getQueryResults` with `pageToken` paging (and the BigQuery `maxResults=0` "poll for completion" convention used by python-bigquery's `QueryJob.result()` — schema + `totalRows` only, no `rows` or `pageToken`)
+- Query parameters: named (`@name`) and positional (`?`), with scalar, `ARRAY` and `STRUCT` types
 - DML: `INSERT`, `UPDATE`, `DELETE`, `MERGE`
 - Streaming inserts: `tabledata.insertAll` — rows immediately visible
 - Inline-payload load jobs: `client.load_table_from_json(...)` and `client.load_table_from_file(..., source_format="NEWLINE_DELIMITED_JSON" | "CSV")` (see [Load jobs](#load-jobs))

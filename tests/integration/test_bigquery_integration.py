@@ -712,3 +712,111 @@ async def test_csv_load_temporal_and_json_coercion(emulator: dict[str, int]) -> 
         if not isinstance(payload1, str)
         else _json.loads(payload1) == [1, 2, 3]
     )
+
+
+async def _query_with(
+    client: bigquery.Client, sql: str, *params: object
+) -> list[tuple[object, ...]]:
+    config = bigquery.QueryJobConfig(query_parameters=list(params))
+    # `query` goes through jobs.insert and `query_and_wait` through jobs.query.
+    job_rows = await _run(lambda: [tuple(r) for r in client.query(sql, job_config=config).result()])
+    sync_rows = await _run(
+        lambda: [tuple(r) for r in client.query_and_wait(sql, job_config=config)]
+    )
+    assert job_rows == sync_rows
+    return job_rows
+
+
+@pytest.mark.parametrize(
+    ("bq_type", "value"),
+    [
+        ("STRING", "it's @x ?"),
+        ("INT64", 2**60),
+        ("FLOAT64", 1.5),
+        ("FLOAT64", float("inf")),
+        ("BOOL", False),
+        ("BYTES", b"\x00\xff"),
+        ("DATE", dt.date(2026, 1, 2)),
+        ("DATETIME", dt.datetime(2026, 1, 2, 3, 4, 5)),
+        ("TIMESTAMP", dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.UTC)),
+        ("INT64", None),
+    ],
+)
+async def test_scalar_query_parameters(
+    emulator: dict[str, int], bq_type: str, value: object
+) -> None:
+    client = _client(emulator)
+    param = bigquery.ScalarQueryParameter("x", bq_type, value)
+    assert await _query_with(client, "SELECT @x AS x", param) == [(value,)]
+
+
+async def test_query_parameters_filter_rows(emulator: dict[str, int]) -> None:
+    client = _client(emulator)
+    rows = "UNNEST([1, 2, 3, 4]) AS n"
+    got = await _query_with(
+        client,
+        f"SELECT n FROM {rows} WHERE n IN UNNEST(@ns) AND n > @Low ORDER BY n LIMIT @max",
+        bigquery.ArrayQueryParameter("ns", "INT64", [1, 2, 3, 4]),
+        bigquery.ScalarQueryParameter("low", "INT64", 1),  # names ignore case
+        bigquery.ScalarQueryParameter("max", "INT64", 2),
+    )
+    assert got == [(2,), (3,)]
+    empty = bigquery.ArrayQueryParameter("ns", "INT64", [])
+    assert await _query_with(client, f"SELECT n FROM {rows} WHERE n IN UNNEST(@ns)", empty) == []
+
+
+async def test_struct_query_parameters(emulator: dict[str, int]) -> None:
+    client = _client(emulator)
+
+    def pair(name: str, team: str | None) -> bigquery.StructQueryParameter:
+        return bigquery.StructQueryParameter(
+            None,
+            bigquery.ScalarQueryParameter("name", "STRING", name),
+            bigquery.ScalarQueryParameter("team", "STRING", team),
+        )
+
+    got = await _query_with(
+        client,
+        "SELECT e.name FROM UNNEST(@pairs) AS e WHERE e.team IS NULL OR e.team = 'x' ORDER BY 1",
+        bigquery.ArrayQueryParameter(
+            "pairs", "STRUCT", [pair("a", None), pair("b", "x"), pair("c", "y")]
+        ),
+    )
+    assert got == [("a",), ("b",)]
+
+
+async def test_positional_query_parameters(emulator: dict[str, int]) -> None:
+    client = _client(emulator)
+    got = await _query_with(
+        client,
+        "SELECT '?' AS q, ? AS a /* ? */ FROM UNNEST([1, 2]) AS n WHERE n IN UNNEST(?) LIMIT ?",
+        bigquery.ScalarQueryParameter(None, "STRING", "first"),
+        bigquery.ArrayQueryParameter(None, "INT64", [2]),
+        bigquery.ScalarQueryParameter(None, "INT64", 5),
+    )
+    assert got == [("?", "first")]
+
+
+async def test_query_parameters_in_dml_and_on_the_job(emulator: dict[str, int]) -> None:
+    client = _client(emulator)
+    await _run(lambda: client.create_dataset("ds_params"))
+    table = bigquery.Table("test-project.ds_params.t", schema=[SchemaField("n", "INT64")])
+    await _run(lambda: client.create_table(table))
+    config = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ScalarQueryParameter("n", "INT64", 7)]
+    )
+    sql = "INSERT INTO `test-project.ds_params.t` (n) VALUES (@n)"
+    job = await _run(lambda: client.query(sql, job_config=config))
+    await _run(job.result)
+    assert job.query_parameters == config.query_parameters
+    rows = await _run(
+        lambda: list(client.query("SELECT n FROM `test-project.ds_params.t`").result())
+    )
+    assert [r.n for r in rows] == [7]
+
+
+@pytest.mark.parametrize("sql", ["SELECT @missing", "SELECT ?"])
+async def test_missing_query_parameter_is_a_bad_request(emulator: dict[str, int], sql: str) -> None:
+    client = _client(emulator)
+    with pytest.raises(gax_exceptions.BadRequest, match="parameter"):
+        await _run(lambda: client.query(sql).result())

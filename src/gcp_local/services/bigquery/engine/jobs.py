@@ -4,6 +4,7 @@ import base64
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import duckdb
 import sqlglot
@@ -12,7 +13,7 @@ from gcp_local.services.bigquery.engine._time import now_epoch_ms_str
 from gcp_local.services.bigquery.engine.connection import BigQueryConnection
 from gcp_local.services.bigquery.engine.translate import (
     UnsupportedSql,
-    translate,
+    translate_with_parameters,
 )
 from gcp_local.services.bigquery.errors import InvalidQuery, JobNotFound
 from gcp_local.services.bigquery.models import FieldSchema, JobRecord
@@ -56,15 +57,26 @@ class JobRunner:
     def set_clock(self, clock: Callable[[], float]) -> None:
         self._clock = clock
 
-    async def run_query(self, project: str, job_id: str, sql: str) -> JobRecord:
+    async def run_query(
+        self,
+        project: str,
+        job_id: str,
+        sql: str,
+        query_parameters: list[dict[str, Any]] | None = None,
+    ) -> JobRecord:
+        query_parameters = query_parameters or []
         start = now_epoch_ms_str()
         statement_type = _statement_type(sql)
         try:
-            translated = await self._translate(project, sql)
+            translated, values = await self._translate(project, sql, query_parameters)
             if statement_type == "SELECT":
-                rec = await self._materialize_select(project, job_id, sql, translated, start)
+                rec = await self._materialize_select(
+                    project, job_id, sql, translated, values, start
+                )
             else:
-                rec = await self._run_dml(project, job_id, sql, translated, start, statement_type)
+                rec = await self._run_dml(
+                    project, job_id, sql, translated, values, start, statement_type
+                )
         except (UnsupportedSql, sqlglot.errors.ParseError, ValueError, InvalidQuery) as e:
             rec = self._failed_record(
                 project, job_id, sql, start, statement_type, "invalidQuery", str(e)
@@ -102,11 +114,14 @@ class JobRunner:
             rec = self._failed_record(
                 project, job_id, sql, start, statement_type, "internalError", str(e)
             )
+        rec.query_parameters = query_parameters
         self._jobs[(project, job_id)] = rec
         self._job_ended_at[(project, job_id)] = self._clock()
         return rec
 
-    async def _translate(self, project: str, sql: str) -> str:
+    async def _translate(
+        self, project: str, sql: str, query_parameters: list[dict[str, Any]]
+    ) -> tuple[str, dict[str, Any]]:
         ids_by_dataset: dict[str, list[str]] = {}
 
         class _Cat:
@@ -121,7 +136,7 @@ class JobRunner:
                 tables = await self._storage.list_tables(project, ds.dataset_id)
                 ids_by_dataset[f"{project}/{ds.dataset_id}"] = [t.table_id for t in tables]
 
-        return translate(sql, _Cat())
+        return translate_with_parameters(sql, _Cat(), query_parameters)
 
     async def _materialize_select(
         self,
@@ -129,10 +144,11 @@ class JobRunner:
         job_id: str,
         sql: str,
         translated: str,
+        values: dict[str, Any],
         start: str,
     ) -> JobRecord:
         temp_qual = f'"_gcp_local_jobs"."_job_{job_id}"'
-        await self._conn.execute(f"CREATE TABLE {temp_qual} AS {translated}")
+        await self._conn.execute(f"CREATE TABLE {temp_qual} AS {translated}", values)
         count_rows = await self._conn.execute(f"SELECT count(*) FROM {temp_qual}")
         total = int(count_rows[0][0]) if count_rows else 0
         schema = await self._infer_schema(temp_qual)
@@ -162,10 +178,11 @@ class JobRunner:
         job_id: str,
         sql: str,
         translated: str,
+        values: dict[str, Any],
         start: str,
         statement_type: str,
     ) -> JobRecord:
-        await self._conn.execute(translated)
+        await self._conn.execute(translated, values)
         end = now_epoch_ms_str()
         return JobRecord(
             project=project,
