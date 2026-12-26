@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import pytest
@@ -64,3 +65,19 @@ async def test_execute_runs_off_event_loop() -> None:
     rows = await conn.execute("SELECT 1 + 1")
     assert rows == [(2,)]
     await conn.shutdown()
+
+
+async def test_timestamps_without_a_zone_are_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "Asia/Jerusalem")
+    time.tzset()
+    conn = BigQueryConnection.in_memory()
+    try:
+        await conn.startup()
+        rows = await conn.execute(
+            "SELECT epoch(CAST('1970-01-01 00:00:00' AS TIMESTAMP WITH TIME ZONE))"
+        )
+        assert rows == [(0,)]
+    finally:
+        await conn.shutdown()
+        monkeypatch.undo()
+        time.tzset()
