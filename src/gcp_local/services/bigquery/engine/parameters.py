@@ -14,11 +14,15 @@ def name_positional_parameters(
     sql: str, parameters: list[dict[str, Any]]
 ) -> tuple[str, list[dict[str, Any]]]:
     """Turn each `?` into `@_pN`: translation may repeat or reorder a parameter."""
-    if any(p.get("name") for p in parameters) or "?" not in sql:
+    if "?" not in sql:
         return sql, parameters
     marks = [
         t for t in sqlglot.tokenize(sql, read="bigquery") if t.token_type == TokenType.PLACEHOLDER
     ]
+    if not marks:
+        return sql, parameters
+    if any(p.get("name") for p in parameters):
+        raise InvalidQuery("named and positional parameters can't be mixed in one query")
     if len(marks) > len(parameters):
         raise InvalidQuery(
             f"query has {len(marks)} positional parameter(s) but {len(parameters)} were given"
@@ -32,7 +36,7 @@ def bind_parameters(
     tree: exp.Expression, parameters: list[dict[str, Any]]
 ) -> tuple[exp.Expression, dict[str, Any]]:
     """Give each parameter in `tree` its declared type, and return the values to bind."""
-    by_name = {str(p.get("name", "")).lower(): p for p in parameters}
+    by_name = {str(p.get("name") or "").lower(): p for p in parameters}
     values: dict[str, Any] = {}
     for node in list(tree.find_all(exp.Parameter)):
         name = node.name.lower()

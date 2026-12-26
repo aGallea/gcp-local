@@ -172,3 +172,21 @@ def test_jobs_get_returns_known_job(client: TestClient) -> None:
     r = client.get("/bigquery/v2/projects/p/jobs/jX")
     assert r.status_code == 200
     assert r.json()["jobReference"]["jobId"] == "jX"
+
+
+def test_mixing_named_and_positional_parameters_is_an_invalid_query(client: TestClient) -> None:
+    r = client.post(
+        "/bigquery/v2/projects/p/queries",
+        json={
+            "query": "SELECT @a, ?",
+            "queryParameters": [
+                {
+                    "name": "a",
+                    "parameterType": {"type": "INT64"},
+                    "parameterValue": {"value": "1"},
+                }
+            ],
+        },
+    )
+    # The Python client retries `internalError` for up to 40 minutes.
+    assert r.json()["errors"][0]["reason"] == "invalidQuery"

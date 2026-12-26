@@ -57,6 +57,8 @@ class BigQueryConnection:
         loop = asyncio.get_running_loop()
         try:
             self._conn = await loop.run_in_executor(self._executor, duckdb.connect, self._db_path)
+            # BigQuery reads a timestamp without a zone as UTC; DuckDB uses the host's zone.
+            await self.execute("SET TimeZone = 'UTC'")
             for ddl in _CATALOG_DDL:
                 await self.execute(ddl)
             # Avoid a circular import.
