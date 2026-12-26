@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import random
 import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -27,11 +28,17 @@ from gcp_local.services.metadata import MetadataService
 from gcp_local.services.pubsub import PubSubService
 from gcp_local.services.secret_manager import SecretManagerService
 
+# Below the range the OS gives to outgoing connections (32768 and up on Linux), so no
+# connection can take a port between picking it here and the service binding it.
+_ports = iter(range(random.randrange(20000, 28000), 32768))
+
 
 def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("0.0.0.0", 0))
-        return s.getsockname()[1]
+    for port in _ports:
+        with socket.socket() as s, contextlib.suppress(OSError):
+            s.bind(("0.0.0.0", port))
+            return port
+    raise RuntimeError("no free port left for the integration tests")
 
 
 async def _wait_for_port(port: int, timeout: float = 5.0) -> None:
