@@ -59,6 +59,13 @@ async def test_resumable_upload_large(client):
     assert got == data
 
 
+async def test_resumable_upload_empty(client):
+    bucket = await asyncio.to_thread(client.create_bucket, "empty")
+    # No size makes the client start a resumable upload, whatever the length.
+    await asyncio.to_thread(lambda: bucket.blob("e.txt").upload_from_file(io.BytesIO(b"")))
+    assert await asyncio.to_thread(bucket.blob("e.txt").download_as_bytes) == b""
+
+
 async def test_if_generation_match_zero_create_only(client):
     bucket = await asyncio.to_thread(client.create_bucket, "ifmatch")
     blob = bucket.blob("o")

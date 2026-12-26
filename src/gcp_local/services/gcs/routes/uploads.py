@@ -247,40 +247,35 @@ def register_upload_routes(
             return error_response(404, "notFound", f"upload session {upload_id!r} not found")
 
         cr = request.headers.get("content-range", "")
-        # Status query: "bytes */*"
-        if cr == "bytes */*":
-            headers: dict[str, str] = {}
-            if sess.bytes_received > 0:
-                end = sess.bytes_received - 1
-                headers["Range"] = f"bytes=0-{end}"
-            return Response(status_code=308, headers=headers)
-
         # Chunk upload: "bytes N-M/total" or "bytes N-M/*"
+        # No bytes: "bytes */*" asks for the status; "bytes */total" does too, or
+        # completes the upload when all of it (possibly nothing) has been received.
         if not cr.startswith("bytes "):
             return error_response(400, "invalid", "missing or malformed Content-Range header")
         spec = cr[len("bytes ") :]
         range_part, _, total_part = spec.partition("/")
-        try:
-            start, end = (int(x) for x in range_part.split("-"))
-        except ValueError:
-            return error_response(400, "invalid", f"bad Content-Range: {cr}")
-        if start != sess.bytes_received:
-            return error_response(
-                400,
-                "invalid",
-                f"chunk starts at {start}, expected {sess.bytes_received}",
-            )
+        if range_part != "*":
+            try:
+                start, end = (int(x) for x in range_part.split("-"))
+            except ValueError:
+                return error_response(400, "invalid", f"bad Content-Range: {cr}")
+            if start != sess.bytes_received:
+                return error_response(
+                    400,
+                    "invalid",
+                    f"chunk starts at {start}, expected {sess.bytes_received}",
+                )
 
-        chunk = await request.body()
-        if len(chunk) != (end - start + 1):
-            return error_response(
-                400,
-                "invalid",
-                f"chunk length {len(chunk)} does not match range {range_part}",
-            )
+            chunk = await request.body()
+            if len(chunk) != (end - start + 1):
+                return error_response(
+                    400,
+                    "invalid",
+                    f"chunk length {len(chunk)} does not match range {range_part}",
+                )
 
-        await storage.append_to_session(upload_id, chunk)
-        sess = await storage.get_session(upload_id)
+            await storage.append_to_session(upload_id, chunk)
+            sess = await storage.get_session(upload_id)
 
         total_known: int | None
         if total_part == "*":
@@ -293,10 +288,10 @@ def register_upload_routes(
 
         is_final = total_known is not None and sess.bytes_received >= total_known
         if not is_final:
-            return Response(
-                status_code=308,
-                headers={"Range": f"bytes=0-{sess.bytes_received - 1}"},
-            )
+            headers: dict[str, str] = {}
+            if sess.bytes_received > 0:
+                headers["Range"] = f"bytes=0-{sess.bytes_received - 1}"
+            return Response(status_code=308, headers=headers)
 
         data = await storage.get_session_bytes(upload_id)
         try:

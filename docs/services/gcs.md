@@ -24,7 +24,7 @@ Default port: **4443**.
 - `POST /upload/storage/v1/b/{bucket}/o?uploadType=media` — simple (single-request) upload
 - `POST /upload/storage/v1/b/{bucket}/o?uploadType=multipart` — multipart upload (JSON metadata part + binary part)
 - `POST /upload/storage/v1/b/{bucket}/o?uploadType=resumable` — initiate resumable upload session
-- `PUT /upload/storage/v1/b/{bucket}/o?upload_id=…` — upload chunk or complete resumable session; status query (`Content-Range: bytes */*`) returns HTTP 308 with `Range` header
+- `PUT /upload/storage/v1/b/{bucket}/o?upload_id=…` — upload chunk or complete resumable session; status query (`Content-Range: bytes */*`) returns HTTP 308 with `Range` header; `bytes */TOTAL` completes the upload once all bytes are in, which is how clients upload an empty object
 - `PATCH /storage/v1/b/{bucket}/o/{name}` — update object metadata (contentType, contentEncoding, contentLanguage, contentDisposition, cacheControl, custom metadata)
 
 **Copy and compose**

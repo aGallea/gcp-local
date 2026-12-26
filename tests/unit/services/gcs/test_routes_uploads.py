@@ -238,6 +238,38 @@ async def test_resumable_status_query(wired):
     assert r.headers["range"].lower() == "bytes=0-4"
 
 
+async def test_resumable_empty_object(wired):
+    c, storage, _ = wired
+    init = await c.post(
+        "/upload/storage/v1/b/b/o",
+        params={"uploadType": "resumable", "name": "empty.txt"},
+        content=b"",
+    )
+    loc = init.headers.get("Location") or init.headers.get("location")
+    r = await c.put(loc, content=b"", headers={"Content-Range": "bytes */0"})
+    assert r.status_code == 200
+    assert r.json()["size"] == "0"
+    assert await storage.get_object_bytes("b", "empty.txt") == b""
+
+
+async def test_resumable_total_sent_after_the_last_chunk(wired):
+    c, storage, _ = wired
+    init = await c.post(
+        "/upload/storage/v1/b/b/o",
+        params={"uploadType": "resumable", "name": "late.bin"},
+        content=b"",
+    )
+    loc = init.headers.get("Location") or init.headers.get("location")
+    # With nothing received yet, a known total is a status query.
+    r = await c.put(loc, content=b"", headers={"Content-Range": "bytes */5"})
+    assert r.status_code == 308
+    assert "range" not in r.headers
+    await c.put(loc, content=b"hello", headers={"Content-Range": "bytes 0-4/*"})
+    r = await c.put(loc, content=b"", headers={"Content-Range": "bytes */5"})
+    assert r.status_code == 200
+    assert await storage.get_object_bytes("b", "late.bin") == b"hello"
+
+
 async def test_resumable_unknown_session_404(wired):
     c, _, _ = wired
     r = await c.put(
