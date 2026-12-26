@@ -22,6 +22,7 @@ from gcp_local.services.bigquery.storage import (
     DatasetNotFound,
     TableNotFound,
 )
+from gcp_local.services.bigquery.types import duckdb_type_to_field
 
 
 @dataclass
@@ -233,17 +234,7 @@ class JobRunner:
 
     async def _infer_schema(self, qualname: str) -> list[FieldSchema]:
         rows = await self._conn.execute(f"DESCRIBE {qualname}")
-        out: list[FieldSchema] = []
-        for col_name, col_type, *_ in rows:
-            out.append(
-                FieldSchema(
-                    name=str(col_name),
-                    type=_duckdb_to_bq_type(str(col_type)),
-                    mode="NULLABLE",
-                    fields=None,
-                )
-            )
-        return out
+        return [duckdb_type_to_field(str(name), str(col_type)) for name, col_type, *_ in rows]
 
     async def get(self, project: str, job_id: str) -> JobRecord:
         try:
@@ -307,23 +298,3 @@ def _statement_type(sql: str) -> str:
     if head in {"INSERT", "UPDATE", "DELETE", "MERGE"}:
         return head
     return "SELECT"
-
-
-_DUCKDB_TO_BQ: dict[str, str] = {
-    "VARCHAR": "STRING",
-    "BLOB": "BYTES",
-    "BIGINT": "INT64",
-    "INTEGER": "INT64",
-    "DOUBLE": "FLOAT64",
-    "BOOLEAN": "BOOL",
-    "DATE": "DATE",
-    "TIME": "TIME",
-    "TIMESTAMP WITH TIME ZONE": "TIMESTAMP",
-    "TIMESTAMP": "DATETIME",
-    "JSON": "JSON",
-}
-
-
-def _duckdb_to_bq_type(duckdb_type: str) -> str:
-    base = duckdb_type.upper().split("(", 1)[0].strip()
-    return _DUCKDB_TO_BQ.get(base, "STRING")
