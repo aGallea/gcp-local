@@ -8,9 +8,11 @@ asyncio.get_running_loop().run_in_executor(None, fn).
 """
 
 import asyncio
+import datetime as dt
 import io
 import os
 from collections.abc import Callable
+from decimal import Decimal
 
 import pytest
 from google.api_core import exceptions as gax_exceptions
@@ -36,6 +38,31 @@ def _client(emulator: dict[str, int]) -> bigquery.Client:
         credentials=ga_credentials.AnonymousCredentials(),
         client_options={"api_endpoint": f"http://localhost:{emulator['bigquery_port']}"},
     )
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("[1, 2]", [1, 2]),
+        ("CAST(NULL AS ARRAY<INT64>)", []),  # BigQuery returns NULL arrays as empty
+        ("STRUCT(1 AS a, 'x' AS b)", {"a": 1, "b": "x"}),
+        ("STRUCT(1, 'x')", {"_0": 1, "_1": "x"}),
+        (
+            "[STRUCT('m' AS name, 0.5 AS score, [DATE '2026-01-02'] AS days)]",
+            [{"name": "m", "score": Decimal("0.5"), "days": [dt.date(2026, 1, 2)]}],
+        ),
+        ("ARRAY(SELECT AS STRUCT 1 AS n, CAST(NULL AS STRING) AS s)", [{"n": 1, "s": None}]),
+        ("(SELECT SUM(n) FROM UNNEST([1, 2]) AS n)", 3),
+        ("CAST('1.25' AS NUMERIC)", Decimal("1.25")),
+    ],
+)
+async def test_query_result_types(
+    emulator: dict[str, int], expression: str, expected: object
+) -> None:
+    client = _client(emulator)
+    rows = await _run(lambda: list(client.query(f"SELECT {expression} AS v").result()))
+    assert rows[0].v == expected
+    assert type(rows[0].v) is type(expected)
 
 
 @pytest.mark.asyncio

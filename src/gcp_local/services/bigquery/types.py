@@ -5,6 +5,8 @@ import datetime as dt
 from decimal import Decimal
 from typing import Any, cast
 
+import duckdb
+
 from gcp_local.services.bigquery.models import FieldMode, FieldSchema
 
 _SCALAR_DDL: dict[str, str] = {
@@ -87,9 +89,47 @@ def schema_to_duckdb_columns(schema: list[FieldSchema]) -> str:
     return ", ".join(bq_field_to_duckdb_ddl(f) for f in schema)
 
 
+_DUCKDB_TO_BQ: dict[str, str] = {
+    "VARCHAR": "STRING",
+    "BLOB": "BYTES",
+    "BIGINT": "INT64",
+    "INTEGER": "INT64",
+    "HUGEINT": "INT64",  # what DuckDB's SUM returns for integers
+    "DOUBLE": "FLOAT64",
+    "BOOLEAN": "BOOL",
+    "DATE": "DATE",
+    "TIME": "TIME",
+    "TIMESTAMP WITH TIME ZONE": "TIMESTAMP",
+    "TIMESTAMP": "DATETIME",
+    "JSON": "JSON",
+}
+
+
+def duckdb_type_to_field(name: str, duckdb_type: str) -> FieldSchema:
+    """Describe a query result column of the given DuckDB type."""
+    scalar = _DUCKDB_TO_BQ.get(duckdb_type.upper())
+    if scalar is None:
+        parsed = duckdb.sqltype(duckdb_type)
+        if parsed.id == "list":
+            item = duckdb_type_to_field(name, str(parsed.children[0][1]))
+            # BigQuery has no arrays of arrays, so an inner one is shown as text.
+            item_type, item_fields = (
+                ("STRING", None) if item.mode == "REPEATED" else (item.type, item.fields)
+            )
+            return FieldSchema(name=name, type=item_type, mode="REPEATED", fields=item_fields)
+        if parsed.id == "struct":
+            fields = [duckdb_type_to_field(n, str(t)) for n, t in parsed.children]
+            return FieldSchema(name=name, type="RECORD", mode="NULLABLE", fields=fields)
+        if parsed.id == "decimal":
+            scale = int(str(dict(parsed.children)["scale"]))
+            scalar = "NUMERIC" if scale <= 9 else "BIGNUMERIC"
+    return FieldSchema(name=name, type=scalar or "STRING", mode="NULLABLE", fields=None)
+
+
 def duckdb_value_to_bq_wire(value: Any, field: FieldSchema) -> dict[str, Any]:
     if value is None:
-        return {"v": None}
+        # BigQuery returns a NULL array as an empty one.
+        return {"v": [] if field.mode == "REPEATED" else None}
     if field.mode == "REPEATED":
         scalar_field = FieldSchema(
             name=field.name, type=field.type, mode="NULLABLE", fields=field.fields

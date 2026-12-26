@@ -12,7 +12,7 @@ from gcp_local.services.bigquery.errors import (
     bigquery_error_response,
     make_error_response,
 )
-from gcp_local.services.bigquery.models import FieldSchema, JobRecord
+from gcp_local.services.bigquery.models import FieldSchema, JobRecord, field_to_dict
 from gcp_local.services.bigquery.names import (
     InvalidName,
     validate_job_id,
@@ -72,7 +72,7 @@ def _rows_to_wire(
 
 
 def _schema_to_api(schema: list[FieldSchema]) -> dict[str, Any]:
-    return {"fields": [{"name": f.name, "type": f.type, "mode": f.mode} for f in schema]}
+    return {"fields": [field_to_dict(f) for f in schema]}
 
 
 _DEFAULT_PAGE_SIZE = 10000

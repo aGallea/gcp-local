@@ -63,10 +63,10 @@ class JobRecord:
     load_stats: dict[str, Any] | None = None
 
 
-def _field_to_dict(f: FieldSchema) -> dict[str, Any]:
+def field_to_dict(f: FieldSchema) -> dict[str, Any]:
     out: dict[str, Any] = {"name": f.name, "type": f.type, "mode": f.mode}
     if f.fields is not None:
-        out["fields"] = [_field_to_dict(s) for s in f.fields]
+        out["fields"] = [field_to_dict(s) for s in f.fields]
     return out
 
 
@@ -102,7 +102,7 @@ def table_to_dict(rec: TableRecord) -> dict[str, Any]:
         "project": rec.project,
         "dataset_id": rec.dataset_id,
         "table_id": rec.table_id,
-        "schema": [_field_to_dict(f) for f in rec.schema],
+        "schema": [field_to_dict(f) for f in rec.schema],
         "create_time": rec.create_time,
         "last_modified_time": rec.last_modified_time,
         "description": rec.description,
