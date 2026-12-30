@@ -1,3 +1,6 @@
+import json
+from typing import Any
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -11,6 +14,11 @@ from gcp_local.services.gcs.ids import (
     rfc3339_now,
 )
 from gcp_local.services.gcs.models import ObjectRecord
+from gcp_local.services.gcs.preconditions import (
+    PreconditionFailed,
+    Preconditions,
+    evaluate_preconditions,
+)
 from gcp_local.services.gcs.routes._serialize import object_to_api_dict
 from gcp_local.services.gcs.storage import (
     BucketNotFound,
@@ -18,6 +26,15 @@ from gcp_local.services.gcs.storage import (
     ObjectCollision,
     ObjectNotFound,
 )
+
+_REWRITE_FIELDS = {
+    "contentType": "content_type",
+    "contentEncoding": "content_encoding",
+    "contentLanguage": "content_language",
+    "contentDisposition": "content_disposition",
+    "cacheControl": "cache_control",
+    "metadata": "metadata",
+}
 
 
 def register_copy_compose_routes(
@@ -27,14 +44,15 @@ def register_copy_compose_routes(
     state_hub: StateHub | None,
     generations: GenerationCounter,
 ) -> None:
-    @router.post("/storage/v1/b/{src_bucket}/o/{src_name}/copyTo/b/{dst_bucket}/o/{dst_name:path}")
-    async def copy_object(
-        src_bucket: str,
-        src_name: str,
-        dst_bucket: str,
-        dst_name: str,
-        request: Request,
-    ) -> JSONResponse:
+    async def copy(
+        src: tuple[str, str],
+        dst: tuple[str, str],
+        *,
+        overrides: dict[str, Any] | None = None,
+        preconditions: Preconditions | None = None,
+    ) -> ObjectRecord | JSONResponse:
+        src_bucket, src_name = src
+        dst_bucket, dst_name = dst
         try:
             src_record = await storage.get_object(src_bucket, src_name)
             src_bytes = await storage.get_object_bytes(src_bucket, src_name)
@@ -44,31 +62,94 @@ def register_copy_compose_routes(
             return error_response(404, "notFound", f"object {src_name!r} not found")
 
         now = rfc3339_now()
+        fields: dict[str, Any] = {
+            "content_type": src_record.content_type,
+            "content_encoding": src_record.content_encoding,
+            "content_language": src_record.content_language,
+            "content_disposition": src_record.content_disposition,
+            "cache_control": src_record.cache_control,
+            "metadata": dict(src_record.metadata),
+        }
         dst_record = ObjectRecord(
             bucket=dst_bucket,
             name=dst_name,
             size=src_record.size,
             generation=generations.next(dst_bucket),
             metageneration=1,
-            content_type=src_record.content_type,
-            content_encoding=src_record.content_encoding,
-            content_language=src_record.content_language,
-            content_disposition=src_record.content_disposition,
-            cache_control=src_record.cache_control,
             md5_hash=src_record.md5_hash,
             crc32c=src_record.crc32c,
             time_created=now,
             updated=now,
-            metadata=dict(src_record.metadata),
+            **(fields | (overrides or {})),
         )
         try:
+            if preconditions is not None:
+                try:
+                    current = await storage.get_object(dst_bucket, dst_name)
+                except ObjectNotFound:
+                    current = None
+                evaluate_preconditions(preconditions, current=current)
             await storage.put_object(dst_record, src_bytes)
         except BucketNotFound:
             return error_response(404, "notFound", f"bucket {dst_bucket!r} not found")
+        except PreconditionFailed as e:
+            return error_response(412, "conditionNotMet", str(e))
         except ObjectCollision as e:
             return error_response(409, "conflict", str(e))
         await publish_finalize(state_hub, dst_record)
-        return JSONResponse(object_to_api_dict(dst_record, str(request.base_url)))
+        return dst_record
+
+    @router.post("/storage/v1/b/{src_bucket}/o/{src_name}/copyTo/b/{dst_bucket}/o/{dst_name:path}")
+    async def copy_object(
+        src_bucket: str,
+        src_name: str,
+        dst_bucket: str,
+        dst_name: str,
+        request: Request,
+    ) -> JSONResponse:
+        copied = await copy((src_bucket, src_name), (dst_bucket, dst_name))
+        if isinstance(copied, JSONResponse):
+            return copied
+        return JSONResponse(object_to_api_dict(copied, str(request.base_url)))
+
+    @router.post(
+        "/storage/v1/b/{src_bucket}/o/{src_name:path}/rewriteTo/b/{dst_bucket}/o/{dst_name:path}"
+    )
+    async def rewrite_object(
+        src_bucket: str,
+        src_name: str,
+        dst_bucket: str,
+        dst_name: str,
+        request: Request,
+        ifGenerationMatch: int | None = None,
+        ifGenerationNotMatch: int | None = None,
+        ifMetagenerationMatch: int | None = None,
+        ifMetagenerationNotMatch: int | None = None,
+    ) -> JSONResponse:
+        body = json.loads(await request.body() or b"{}")
+        copied = await copy(
+            (src_bucket, src_name),
+            (dst_bucket, dst_name),
+            overrides={field: body[key] for key, field in _REWRITE_FIELDS.items() if key in body},
+            preconditions=Preconditions(
+                if_generation_match=ifGenerationMatch,
+                if_generation_not_match=ifGenerationNotMatch,
+                if_metageneration_match=ifMetagenerationMatch,
+                if_metageneration_not_match=ifMetagenerationNotMatch,
+            ),
+        )
+        if isinstance(copied, JSONResponse):
+            return copied
+        # Always done in one call, so there is never a rewriteToken to continue with.
+        return JSONResponse(
+            {
+                "kind": "storage#rewriteResponse",
+                "totalBytesRewritten": str(copied.size),
+                "objectSize": str(copied.size),
+                "done": True,
+                "resource": object_to_api_dict(copied, str(request.base_url)),
+            }
+        )
 
     @router.post("/storage/v1/b/{bucket}/o/{name}/compose")
     async def compose_object(

@@ -57,6 +57,7 @@ Path structure mirrors the GCS JSON API v1:
 | DELETE | `/storage/v1/b/{bucket}/o/{object:path}` | Delete object |
 | PATCH | `/storage/v1/b/{bucket}/o/{object:path}` | Update object metadata |
 | POST | `/storage/v1/b/{bucket}/o/{src_obj}/copyTo/b/{dst_bucket}/o/{dst_obj:path}` | Copy object |
+| POST | `/storage/v1/b/{bucket}/o/{src_obj:path}/rewriteTo/b/{dst_bucket}/o/{dst_obj:path}` | Rewrite object (added after v1; one call, no `rewriteToken`) |
 | POST | `/storage/v1/b/{dst_bucket}/o/{dst_obj}/compose` | Compose object |
 | POST | `/upload/storage/v1/b/{bucket}/o` | Upload (uploadType=media / multipart / resumable init) |
 | PUT | `/upload/storage/v1/b/{bucket}/o` | Resumable upload chunk (session ID in `upload_id` query param) |

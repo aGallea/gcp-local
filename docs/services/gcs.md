@@ -29,6 +29,7 @@ Default port: **4443**.
 
 **Copy and compose**
 - `POST /storage/v1/b/{src}/o/{name}/copyTo/b/{dst}/o/{dst_name}` — copy object across buckets or within a bucket; metadata is carried over
+- `POST /storage/v1/b/{src}/o/{name}/rewriteTo/b/{dst}/o/{dst_name}` — the call behind `blob.rewrite()`; always finishes in one call, and metadata in the request replaces the source's
 - `POST /storage/v1/b/{bucket}/o/{name}/compose` — compose up to 32 source objects into one destination object
 
 **Preconditions** on uploads, patch, and copy:
@@ -43,7 +44,7 @@ Default port: **4443**.
 - Bucket-level retention policies, lifecycle rules, CORS, requester-pays, uniform bucket-level access
 - Signed URLs and HMAC keys
 - Bucket ACLs and object ACLs (separate from IAM)
-- Rewrite API (`rewriteTo`) — use `copyTo` instead
+- Source preconditions (`ifSource*Match`) and `sourceGeneration` on `rewriteTo` — ignored
 - XML API (S3-compatible endpoint)
 - gRPC Storage v2 (`google.storage.v2`)
 - Customer-managed encryption keys (CMEK)
@@ -271,7 +272,7 @@ The GCS service publishes internal events to the `StateHub` pub/sub bus on three
 
 | Event topic | Trigger |
 |---|---|
-| `gcs.object.finalize` | Object created or overwritten (simple, multipart, resumable, copy, compose) |
+| `gcs.object.finalize` | Object created or overwritten (simple, multipart, resumable, copy, rewrite, compose) |
 | `gcs.object.metadata_update` | Object metadata patched via `PATCH` |
 | `gcs.object.delete` | Object deleted |
 
@@ -366,7 +367,7 @@ These are intentional v1 limitations, not bugs.
 
 **No XML API.** Only the JSON REST API is implemented. `boto3` or any S3-compatible client will not work against this emulator.
 
-**Rewrite API.** `POST …/rewriteTo/…` is not implemented. Use `copyTo` instead; it works for same-bucket renames and cross-bucket copies within the emulator.
+**Rewrite always finishes in one call.** `rewriteTo` never returns a `rewriteToken`, so a client's continue loop runs once. `ifSource*Match`, `sourceGeneration` and a storage class change are ignored.
 
 **No GCS-to-Pub/Sub notification configuration.** `POST /storage/v1/b/{bucket}/notificationConfigs` is not implemented. Cross-service events are available only via the internal `StateHub`.
 
