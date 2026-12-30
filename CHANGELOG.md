@@ -4,6 +4,19 @@ All notable changes to `gcp-local` are documented here. The format follows [Keep
 
 Releases are managed by [release-please](https://github.com/googleapis/release-please) — it scans Conventional Commits on `master` and opens a Release PR that bumps `pyproject.toml`, promotes `[Unreleased]` to a versioned section, and tags `vX.Y.Z` on merge. You don't need to edit this file by hand for normal commits; release-please derives entries from commit subjects.
 
+## [0.8.0](https://github.com/aGallea/gcp-local/compare/v0.7.1...v0.8.0) (2026-12-30)
+
+
+### Added
+
+* **gcs:** support rewriteTo ([1f6019c](https://github.com/aGallea/gcp-local/commit/1f6019cef55c54f53af23b2b72cb85e24fcd301d))
+* **gcs:** support rewriteTo ([915adf1](https://github.com/aGallea/gcp-local/commit/915adf1fb137d069dcc4b8297c8a7f2504f0ab80))
+
+
+### Fixed
+
+* **gcs:** rewriteTo follows GCS for metadata and bad requests ([bb63f9e](https://github.com/aGallea/gcp-local/commit/bb63f9e05afc901f9abec6f9d6015ff6eb957daa))
+
 ## [0.7.1](https://github.com/aGallea/gcp-local/compare/v0.7.0...v0.7.1) (2026-12-26)
 
 
