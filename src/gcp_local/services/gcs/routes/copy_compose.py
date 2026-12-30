@@ -1,8 +1,9 @@
-import json
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic.alias_generators import to_camel
 
 from gcp_local.core.state_hub import StateHub
 from gcp_local.services.gcs.errors import error_response
@@ -27,14 +28,26 @@ from gcp_local.services.gcs.storage import (
     ObjectNotFound,
 )
 
-_REWRITE_FIELDS = {
-    "contentType": "content_type",
-    "contentEncoding": "content_encoding",
-    "contentLanguage": "content_language",
-    "contentDisposition": "content_disposition",
-    "cacheControl": "cache_control",
-    "metadata": "metadata",
-}
+
+class _RewriteBody(BaseModel):
+    # Extra fields are kept, so that any field at all makes the body count as not empty.
+    model_config = ConfigDict(extra="allow", alias_generator=to_camel)
+
+    content_type: str | None = None
+    content_encoding: str | None = None
+    content_language: str | None = None
+    content_disposition: str | None = None
+    cache_control: str | None = None
+    metadata: dict[str, str | None] | None = None
+
+    def read_metadata(self) -> dict[str, Any] | None:
+        """The metadata for the target, or None when it comes from the source."""
+        if not self.model_fields_set:
+            return None
+        fields = self.model_dump(include=set(_RewriteBody.model_fields), exclude_none=True)
+        if self.metadata is not None:
+            fields["metadata"] = {k: v for k, v in self.metadata.items() if v is not None}
+        return fields
 
 
 def register_copy_compose_routes(
@@ -48,7 +61,7 @@ def register_copy_compose_routes(
         src: tuple[str, str],
         dst: tuple[str, str],
         *,
-        overrides: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
         preconditions: Preconditions | None = None,
     ) -> ObjectRecord | JSONResponse:
         src_bucket, src_name = src
@@ -61,15 +74,28 @@ def register_copy_compose_routes(
         except ObjectNotFound:
             return error_response(404, "notFound", f"object {src_name!r} not found")
 
+        if preconditions is not None:
+            try:
+                current = await storage.get_object(dst_bucket, dst_name)
+            except BucketNotFound:
+                return error_response(404, "notFound", f"bucket {dst_bucket!r} not found")
+            except ObjectNotFound:
+                current = None
+            try:
+                evaluate_preconditions(preconditions, current=current)
+            except PreconditionFailed as e:
+                return error_response(412, "conditionNotMet", str(e))
+
         now = rfc3339_now()
-        fields: dict[str, Any] = {
-            "content_type": src_record.content_type,
-            "content_encoding": src_record.content_encoding,
-            "content_language": src_record.content_language,
-            "content_disposition": src_record.content_disposition,
-            "cache_control": src_record.cache_control,
-            "metadata": dict(src_record.metadata),
-        }
+        if metadata is None:
+            metadata = {
+                "content_type": src_record.content_type,
+                "content_encoding": src_record.content_encoding,
+                "content_language": src_record.content_language,
+                "content_disposition": src_record.content_disposition,
+                "cache_control": src_record.cache_control,
+                "metadata": dict(src_record.metadata),
+            }
         dst_record = ObjectRecord(
             bucket=dst_bucket,
             name=dst_name,
@@ -80,20 +106,12 @@ def register_copy_compose_routes(
             crc32c=src_record.crc32c,
             time_created=now,
             updated=now,
-            **(fields | (overrides or {})),
+            **metadata,
         )
         try:
-            if preconditions is not None:
-                try:
-                    current = await storage.get_object(dst_bucket, dst_name)
-                except ObjectNotFound:
-                    current = None
-                evaluate_preconditions(preconditions, current=current)
             await storage.put_object(dst_record, src_bytes)
         except BucketNotFound:
             return error_response(404, "notFound", f"bucket {dst_bucket!r} not found")
-        except PreconditionFailed as e:
-            return error_response(412, "conditionNotMet", str(e))
         except ObjectCollision as e:
             return error_response(409, "conflict", str(e))
         await publish_finalize(state_hub, dst_record)
@@ -126,11 +144,14 @@ def register_copy_compose_routes(
         ifMetagenerationMatch: int | None = None,
         ifMetagenerationNotMatch: int | None = None,
     ) -> JSONResponse:
-        body = json.loads(await request.body() or b"{}")
+        try:
+            body = _RewriteBody.model_validate_json(await request.body() or b"{}")
+        except ValidationError as e:
+            return error_response(400, "invalid", f"request body: {e.errors()[0]['msg']}")
         copied = await copy(
             (src_bucket, src_name),
             (dst_bucket, dst_name),
-            overrides={field: body[key] for key, field in _REWRITE_FIELDS.items() if key in body},
+            metadata=body.read_metadata(),
             preconditions=Preconditions(
                 if_generation_match=ifGenerationMatch,
                 if_generation_not_match=ifGenerationNotMatch,

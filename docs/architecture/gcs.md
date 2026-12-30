@@ -136,7 +136,7 @@ Three multi-object operations are registered by `register_copy_compose_routes()`
 
 **Compose (`POST /storage/v1/b/{bucket}/o/{name}/compose`):** Accepts a JSON body with a `sourceObjects` array (up to 32 entries, all in the same bucket). Bytes from each source are concatenated in order; MD5 and CRC32C are recomputed over the combined payload. The result is written as a new object with a fresh generation.
 
-**Rewrite (`POST /storage/v1/b/{src_bucket}/o/{src_name:path}/rewriteTo/b/{dst_bucket}/o/{dst_name:path}`):** Shares the copy helper with `copyTo`. Metadata fields in the JSON body replace the source's, and the four preconditions are evaluated against the destination object. The copy happens in one call, so the answer is always `done: true` without a `rewriteToken`.
+**Rewrite (`POST /storage/v1/b/{src_bucket}/o/{src_name:path}/rewriteTo/b/{dst_bucket}/o/{dst_name:path}`):** Shares the copy helper with `copyTo`. With an empty JSON body the source's metadata is kept; with any other body only the body's metadata is used, and `null` means not set. A body that does not fit gets `400`. The four preconditions are evaluated against the destination object, before a generation is taken. The copy happens in one call, so the answer is always `done: true` without a `rewriteToken`.
 
 ---
 
@@ -229,7 +229,7 @@ Unit tests live under `tests/unit/services/gcs/` and are organized by concern:
 - `test_events.py` — state-hub event emission and payload schema.
 - `test_ids.py`, `test_models.py`, `test_service_wiring.py` — utility and wiring coverage.
 
-Integration tests in `tests/integration/test_gcs_integration.py` drive the real `google-cloud-storage` Python client library against a live in-process emulator, covering the full CRUD lifecycle, pagination, ranged downloads, preconditions, copy, and compose.
+Integration tests in `tests/integration/test_gcs_integration.py` drive the real `google-cloud-storage` Python client library against a live in-process emulator, covering the full CRUD lifecycle, pagination, ranged downloads, preconditions, copy, rewrite, and compose.
 
 ---
 

@@ -29,10 +29,10 @@ Default port: **4443**.
 
 **Copy and compose**
 - `POST /storage/v1/b/{src}/o/{name}/copyTo/b/{dst}/o/{dst_name}` — copy object across buckets or within a bucket; metadata is carried over
-- `POST /storage/v1/b/{src}/o/{name}/rewriteTo/b/{dst}/o/{dst_name}` — the call behind `blob.rewrite()`; always finishes in one call, and metadata in the request replaces the source's
+- `POST /storage/v1/b/{src}/o/{name}/rewriteTo/b/{dst}/o/{dst_name}` — the call behind `blob.rewrite()`; always finishes in one call; an empty request body keeps the source's metadata, any other body sets all of it
 - `POST /storage/v1/b/{bucket}/o/{name}/compose` — compose up to 32 source objects into one destination object
 
-**Preconditions** on uploads, patch, and copy:
+**Preconditions** on uploads, patch, and rewrite (`copyTo` ignores them):
 - `ifGenerationMatch` / `ifGenerationNotMatch`
 - `ifMetagenerationMatch` / `ifMetagenerationNotMatch`
 
@@ -367,7 +367,7 @@ These are intentional v1 limitations, not bugs.
 
 **No XML API.** Only the JSON REST API is implemented. `boto3` or any S3-compatible client will not work against this emulator.
 
-**Rewrite always finishes in one call.** `rewriteTo` never returns a `rewriteToken`, so a client's continue loop runs once. `ifSource*Match`, `sourceGeneration` and a storage class change are ignored.
+**Rewrite always finishes in one call.** `rewriteTo` never returns a `rewriteToken`, so a client's continue loop runs once. `ifSource*Match`, `sourceGeneration` and a storage class change are ignored. An object name that contains `/rewriteTo/b/…/o/` or `/copyTo/b/…/o/` can be split at the wrong place.
 
 **No GCS-to-Pub/Sub notification configuration.** `POST /storage/v1/b/{bucket}/notificationConfigs` is not implemented. Cross-service events are available only via the internal `StateHub`.
 

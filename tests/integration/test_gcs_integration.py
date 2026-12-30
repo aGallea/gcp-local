@@ -120,6 +120,17 @@ async def test_rewrite_blob(client):
     assert await asyncio.to_thread(target.download_as_bytes) == b"payload"
 
 
+async def test_rewrite_blob_with_metadata_set_to_none(client):
+    bucket = await asyncio.to_thread(client.create_bucket, "rewrite-none")
+    source = bucket.blob("a")
+    source.metadata = {"k": "v"}
+    await asyncio.to_thread(source.upload_from_string, b"payload")
+    target = bucket.blob("b")
+    target.metadata = None
+    await asyncio.to_thread(target.rewrite, source, timeout=5)
+    assert not target.metadata
+
+
 async def test_compose(client):
     bucket = await asyncio.to_thread(client.create_bucket, "composeb")
     await asyncio.to_thread(bucket.blob("part1").upload_from_string, b"abc")
