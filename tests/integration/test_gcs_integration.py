@@ -108,6 +108,29 @@ async def test_copy_blob(client):
     assert result == b"copied"
 
 
+async def test_rewrite_blob(client):
+    src = await asyncio.to_thread(client.create_bucket, "rewrite-src")
+    dst = await asyncio.to_thread(client.create_bucket, "rewrite-dst")
+    source = src.blob("weights/part 1.bin")
+    await asyncio.to_thread(source.upload_from_string, b"payload", content_type="text/plain")
+    target = dst.blob("copy/weights/part 1.bin")
+    token, rewritten, total = await asyncio.to_thread(target.rewrite, source)
+    assert (token, rewritten, total) == (None, 7, 7)
+    assert target.content_type == "text/plain"
+    assert await asyncio.to_thread(target.download_as_bytes) == b"payload"
+
+
+async def test_rewrite_blob_with_metadata_set_to_none(client):
+    bucket = await asyncio.to_thread(client.create_bucket, "rewrite-none")
+    source = bucket.blob("a")
+    source.metadata = {"k": "v"}
+    await asyncio.to_thread(source.upload_from_string, b"payload")
+    target = bucket.blob("b")
+    target.metadata = None
+    await asyncio.to_thread(target.rewrite, source, timeout=5)
+    assert not target.metadata
+
+
 async def test_compose(client):
     bucket = await asyncio.to_thread(client.create_bucket, "composeb")
     await asyncio.to_thread(bucket.blob("part1").upload_from_string, b"abc")
